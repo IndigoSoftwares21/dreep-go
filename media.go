@@ -6,16 +6,21 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 // ListMediaOptions filters GET /media. Folder and FolderID are mutually
-// exclusive; Recursive requires one of them.
+// exclusive; Recursive requires one of them. Tags limits the listing to
+// images carrying those tags (up to 10; files never match), combined
+// according to Match.
 type ListMediaOptions struct {
 	Page      int
 	Limit     int
 	Folder    string
 	FolderID  string
 	Recursive bool
+	Tags      []string
+	Match     TagMatch // TagMatchAll (the API default) or TagMatchAny
 }
 
 // ListMedia returns one page of ready assets, newest first. Pending uploads
@@ -47,6 +52,12 @@ func (c *Client) ListMedia(ctx context.Context, o *ListMediaOptions) (*MediaPage
 	}
 	if hasFolder && opts.Recursive {
 		q.Set("recursive", "true")
+	}
+	if len(opts.Tags) > 0 {
+		q.Set("tags", strings.Join(opts.Tags, ","))
+	}
+	if opts.Match != "" {
+		q.Set("match", string(opts.Match))
 	}
 	var out MediaPage
 	if err := c.doJSON(ctx, http.MethodGet, "/media", q, nil, &out); err != nil {

@@ -52,6 +52,16 @@ type UploadOptions struct {
 
 	Transform *Transform
 
+	// AutoTag tags the image in the background once it is stored; the
+	// returned asset's TagStatus reports progress. Charged per image and
+	// ignored for non-image files.
+	AutoTag *bool
+
+	// AutoIndex indexes the image for FindSimilarMedia and SearchMedia once
+	// it is stored; the returned asset's IndexStatus reports progress.
+	// Charged per image and ignored for non-image files.
+	AutoIndex *bool
+
 	// KnownSize, when positive, is the size of File in bytes. The client
 	// uses it to compute the exact request ContentLength (file plus multipart
 	// overhead), avoiding chunked transfer encoding. If it does not match the
@@ -159,6 +169,12 @@ func writeUploadForm(mw *multipart.Writer, o UploadOptions) error {
 	if o.AutoCreateFolders != nil {
 		mw.WriteField("autoCreateFolders", strconv.FormatBool(*o.AutoCreateFolders))
 	}
+	if o.AutoTag != nil {
+		mw.WriteField("autoTag", strconv.FormatBool(*o.AutoTag))
+	}
+	if o.AutoIndex != nil {
+		mw.WriteField("autoIndex", strconv.FormatBool(*o.AutoIndex))
+	}
 
 	if o.Transform == nil {
 		return nil
@@ -197,6 +213,14 @@ type PresignOptions struct {
 	Format            Format // target re-encode format applied on confirm
 	PresetKey         string
 	ContentHash       string // SHA-256 of the file; dedupes against existing content
+
+	// AutoTag tags the image in the background once the upload is
+	// confirmed. Charged per image and ignored for non-image files.
+	AutoTag *bool
+
+	// AutoIndex indexes the image for search once the upload is confirmed.
+	// Charged per image and ignored for non-image files.
+	AutoIndex *bool
 }
 
 // PresignedUpload is the response of PresignUpload. When AlreadyExists is
@@ -207,6 +231,11 @@ type PresignedUpload struct {
 	UploadURL     string `json:"uploadUrl,omitempty"`
 	ContentType   string `json:"contentType,omitempty"`
 	AlreadyExists bool   `json:"alreadyExists"`
+
+	// TagStatus and IndexStatus are TagStatusPending / IndexStatusPending
+	// when AutoTag / AutoIndex was requested for an image; empty otherwise.
+	TagStatus   TagStatus   `json:"tagStatus,omitempty"`
+	IndexStatus IndexStatus `json:"indexStatus,omitempty"`
 }
 
 func (c *Client) PresignUpload(ctx context.Context, o PresignOptions) (*PresignedUpload, error) {
@@ -237,6 +266,13 @@ func (c *Client) PresignUpload(ctx context.Context, o PresignOptions) (*Presigne
 	setStr("contentHash", o.ContentHash)
 	if o.AutoCreateFolders != nil {
 		in["autoCreateFolders"] = strconv.FormatBool(*o.AutoCreateFolders)
+	}
+	// Unlike the multipart upload, presign takes JSON booleans here.
+	if o.AutoTag != nil {
+		in["autoTag"] = *o.AutoTag
+	}
+	if o.AutoIndex != nil {
+		in["autoIndex"] = *o.AutoIndex
 	}
 
 	var out PresignedUpload
