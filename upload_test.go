@@ -269,5 +269,83 @@ func TestConfirmUploadConflictThenSuccess(t *testing.T) {
 	}
 }
 
+func TestUploadAutoTagAndIndex(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fields, _, err := parseMultipart(r)
+		if err != nil || fields["autoTag"] != "true" || fields["autoIndex"] != "false" {
+			t.Errorf("fields=%v err=%v", fields, err)
+		}
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]any{
+			"message": "Upload successful",
+			"data":    map[string]any{"id": "med_1", "tagStatus": "pending"},
+		})
+	}))
+	defer srv.Close()
+
+	c, _ := New("k", WithAPIBaseURL(srv.URL))
+	asset, err := c.Upload(context.Background(), UploadOptions{
+		File: strings.NewReader("IMG"), Filename: "a.jpg",
+		AutoTag: Ptr(true), AutoIndex: Ptr(false),
+	})
+	if err != nil {
+		t.Fatalf("Upload: %v", err)
+	}
+	if asset.TagStatus != TagStatusPending || asset.IndexStatus != "" {
+		t.Errorf("asset = %+v", asset)
+	}
+}
+
+func TestPresignAutoTagAndIndexAreJSONBooleans(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in map[string]any
+		json.NewDecoder(r.Body).Decode(&in)
+		if in["autoTag"] != true || in["autoIndex"] != true {
+			t.Errorf("presign body = %v", in)
+		}
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]any{
+			"message": "Presigned upload URL created",
+			"data": map[string]any{
+				"id": "up_1", "uploadUrl": "u", "contentType": "image/png",
+				"tagStatus": "pending", "indexStatus": "pending",
+			},
+		})
+	}))
+	defer srv.Close()
+
+	c, _ := New("k", WithAPIBaseURL(srv.URL))
+	up, err := c.PresignUpload(context.Background(), PresignOptions{
+		ContentType: "image/png", SizeBytes: 10, Filename: "a.png",
+		AutoTag: Ptr(true), AutoIndex: Ptr(true),
+	})
+	if err != nil {
+		t.Fatalf("PresignUpload: %v", err)
+	}
+	if up.TagStatus != TagStatusPending || up.IndexStatus != IndexStatusPending {
+		t.Errorf("presigned = %+v", up)
+	}
+}
+
+func TestPresignOmitsUnsetAutoFlags(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in map[string]any
+		json.NewDecoder(r.Body).Decode(&in)
+		if _, ok := in["autoTag"]; ok {
+			t.Errorf("autoTag sent: %v", in)
+		}
+		if _, ok := in["autoIndex"]; ok {
+			t.Errorf("autoIndex sent: %v", in)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"id": "up_2"})
+	}))
+	defer srv.Close()
+
+	c, _ := New("k", WithAPIBaseURL(srv.URL))
+	if _, err := c.PresignUpload(context.Background(), PresignOptions{ContentType: "image/png", SizeBytes: 1}); err != nil {
+		t.Fatalf("PresignUpload: %v", err)
+	}
+}
+
 // tiny indirection so tests avoid importing fmt just for one call
 func fmt_Sprint(v any) string { return sprintAny(v) }

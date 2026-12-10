@@ -8,8 +8,10 @@ import (
 )
 
 // Format is a target re-encode format. Image targets: jpeg, png, webp, avif,
-// gif, tiff. Video targets: mp4, webm, mov, hls (.m3u8), gif. FormatTXT is
-// used to request OCR text extraction at delivery time.
+// gif, tiff. Video targets: mp4, webm, mov, hls (.m3u8), gif. Document
+// targets (pdf, docx, odt, rtf, xlsx, ods, csv, pptx, odp) convert documents
+// within their family; see ConvertDocument. FormatTXT is used to request OCR
+// text extraction at delivery time.
 type Format string
 
 const (
@@ -27,6 +29,16 @@ const (
 	FormatM3U8 Format = "m3u8"
 
 	FormatTXT Format = "txt"
+
+	FormatPDF  Format = "pdf"
+	FormatDOCX Format = "docx"
+	FormatODT  Format = "odt"
+	FormatRTF  Format = "rtf"
+	FormatXLSX Format = "xlsx"
+	FormatODS  Format = "ods"
+	FormatCSV  Format = "csv"
+	FormatPPTX Format = "pptx"
+	FormatODP  Format = "odp"
 )
 
 // Fit controls how media is scaled when both width and height are given.
@@ -184,6 +196,15 @@ type MediaAsset struct {
 	FolderID         string    `json:"folderId,omitempty"`
 	ProjectID        string    `json:"projectId,omitempty"`
 	CreatedAt        time.Time `json:"createdAt,omitempty"`
+
+	// Tags lists an image's tag names in listings and search results; empty
+	// when it has none. Files never carry tags.
+	Tags []string `json:"tags,omitempty"`
+
+	// TagStatus and IndexStatus are set by Upload when AutoTag or AutoIndex
+	// was requested and the asset is an image; empty otherwise.
+	TagStatus   TagStatus   `json:"tagStatus,omitempty"`
+	IndexStatus IndexStatus `json:"indexStatus,omitempty"`
 }
 
 // Pagination describes one page of a paginated listing.

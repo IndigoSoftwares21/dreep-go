@@ -76,6 +76,13 @@ go run ./examples/upload path/to/image.jpg
 | `CreatePreset` / `ListPresets` / `DeletePreset` | `/presets` |
 | `RemoveBackground` | `POST /bg-remove` |
 | `ExtractText` / `UploadAndExtractText` | OCR via `fetch/{id}.txt` / `POST /ocr` |
+| `ConvertDocument` | `POST /convert` |
+| `TagImage` | `POST /image-tagging` |
+| `TagMedia` / `GetMediaTags` / `SetMediaTags` | `POST` / `GET` / `PUT /media/:id/tags` |
+| `ListTags` | `GET /tags` |
+| `IndexMedia` | `POST /media/:id/index` |
+| `FindSimilarMedia` | `GET /media/:id/similar` |
+| `SearchMedia` | `GET /media/search` |
 | `GetUsage` | `GET /usage` |
 
 Every method takes a `context.Context` first.
@@ -98,6 +105,53 @@ asset, err := client.UploadPresigned(ctx, dreep.DirectUploadOptions{
 
 Already-existing content (`alreadyExists`) skips the PUT automatically, and
 409 conflicts during confirm are retried while the bytes settle.
+
+### Image tags
+
+Tag an image without storing it, or tag stored images and filter listings by
+tag. Tagging is charged per image; reading and setting tags is free.
+
+```go
+res, err := client.TagImage(ctx, f, "shoe.jpg", &dreep.TagImageOptions{MinConfidence: 80})
+// res.Tags[0].Name == "sneaker"
+
+// Tag uploads in the background as they arrive:
+asset, err := client.Upload(ctx, dreep.UploadOptions{
+    File: f, Filename: "shoe.jpg", AutoTag: dreep.Ptr(true),
+})
+// asset.TagStatus == dreep.TagStatusPending
+
+tags, err := client.GetMediaTags(ctx, asset.ID)
+saved, err := client.SetMediaTags(ctx, asset.ID, []string{"red shoe", "summer sale"})
+counts, err := client.ListTags(ctx, &dreep.ListTagsOptions{Search: "sne"})
+
+page, err := client.ListMedia(ctx, &dreep.ListMediaOptions{
+    Tags: []string{"dog", "beach"}, Match: dreep.TagMatchAny,
+})
+```
+
+### Image search
+
+Index images once (`IndexMedia`, or `AutoIndex` on upload), then find them by
+description or by likeness. Indexing is charged per image; searching is free.
+
+```go
+_, err := client.IndexMedia(ctx, asset.ID)
+
+results, err := client.SearchMedia(ctx, "red sneakers on a white background", nil)
+lookalikes, err := client.FindSimilarMedia(ctx, asset.ID, &dreep.SearchOptions{Limit: 8})
+// each result is a listed asset plus a Score up to 1
+```
+
+### Document conversion
+
+```go
+pdf, err := client.ConvertDocument(ctx, f, "contract.docx", dreep.ConvertDocumentOptions{
+    Format:      dreep.FormatPDF,
+    Destination: dreep.Destination{Folder: "contracts"},
+})
+// pdf.Status is "ready", or "processing" for a very long document
+```
 
 ### Signed URLs
 
@@ -123,8 +177,9 @@ client, _ := dreep.New(key,
 )
 ```
 
-Streaming uploads are never retried — their bodies cannot be replayed, so a
-failed upload can never duplicate an asset.
+Streaming uploads (`Upload`, `RemoveBackground`, `UploadAndExtractText`,
+`TagImage`, `ConvertDocument`) are never retried — their bodies cannot be
+replayed, so a failed upload can never duplicate an asset or a charge.
 
 ## Errors
 
